@@ -142,10 +142,16 @@ def create_checkout_session(request):
                 # NOTE: `price` is not a valid key inside `price_data` — it belongs on
                 # the line item itself, and the two are mutually exclusive. Passing it
                 # here is what made Stripe reject every artwork checkout.
+                # A guest artist's name goes into the product name and metadata
+                # so the sale is attributable in Stripe, e.g. a Plant Life
+                # piece that is Diana's to be paid for.
+                product_name = product.title
+                if product.artist:
+                    product_name = f"{product.title} by {product.artist}"
                 price_data = {
                     'unit_amount': unit_amount,
                     'currency': 'usd',
-                    'product_data': {'name': product.title},
+                    'product_data': {'name': product_name},
                 }
                 if product.image:
                     # urljoin, not concatenation: domain_url ends in "/" and the
@@ -159,12 +165,14 @@ def create_checkout_session(request):
                     payment_method_types=['card'],
                     metadata={
                         'product_id': product.id,
-                        'product_name': product.title,
+                        'product_name': product_name,
+                        'artist': product.artist or 'Brad Rice',
                     },
                     payment_intent_data = {
                         'metadata':{
-                        'product_name': product.title,
+                        'product_name': product_name,
                         'product_id': product.id,
+                        'artist': product.artist or 'Brad Rice',
                         }
                     },
                     mode='payment',

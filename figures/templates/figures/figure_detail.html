@@ -2,7 +2,7 @@
 {% load wagtailcore_tags wagtailimages_tags coderedcms_tags currency_filters my_filters %}
 {% block frontend_assets %}
 
-<meta property="og:title" content="{{page.title}}" />
+<meta property="og:title" content="{{page.title}}{% if page.artist %} by {{ page.artist }}{% endif %}" />
 <meta property="og:description" content="{{page.subtitle}}" />
 <meta property="og:site_name" content="Brad Rice Artwork" />
 <meta property="og:url" content="{{weburl}}" />
@@ -11,7 +11,7 @@
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="{{ page.title }}" />
+<meta name="twitter:title" content="{{ page.title }}{% if page.artist %} by {{ page.artist }}{% endif %}" />
 <meta name="twitter:image" content="{{image_url}}" />
 <meta name="twitter:description" content="{{page.subtitle}}"/>
 <meta name="twitter:site" content="@" />
@@ -37,12 +37,16 @@
    nothing to read. Only emit the element when there is text for it.
 {% endcomment %}
 {% if page.subtitle %}<h2>{{ page.subtitle }}</h2>{% endif %}
+  {% if page.artist %}<p class="figure-artist">By {{ page.artist }}</p>{% endif %}
   <p>{{page.last_published_at|date:"F j Y" }}</p>
     {% if page.series_type %}
     {% for loop in page.series_type.all %}
   <p>Series: {{loop.snippet.text }}</p>
   {% endfor %}
   {% endif %}
+  {% for show_page in show_pages %}
+  <p>Show: <a href="{{ show_page.url }}">{{ show_page.title }}</a></p>
+  {% endfor %}
   {# <p>Media: {{page.media_type.name}}</p> #}
 <div class="figure">
   {% srcset_image page.image width-{360,780,1000} sizes="(max-width: 480px) 800px, 80vw" %}
@@ -107,7 +111,7 @@
   <p>This piece is not for sale.</p>
 {% endif %}
     <div class="return-button">
-    <a href="{{ page.get_parent.url }}" class="btn btn-secondary">Back to Gallery</a>
+    <a href="{{ page.gallery_url }}" class="btn btn-secondary">Back to Gallery</a>
       </div>
 </div>
 </div>
