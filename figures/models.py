@@ -107,6 +107,16 @@ class FigureIndex(Page):
 class FigureDetail(Page):
     parent_page_types = ['FigureIndex']
     subtitle = models.CharField(max_length=255, blank=True)
+    # The piece's identifier in the image catalog (D-20, B-38), when known.
+    # Kept apart from the title so a piece can get its real name without
+    # losing the link back to its catalog record.
+    catalog_id = models.CharField(
+        "Catalog ID",
+        max_length=32,
+        blank=True,
+        help_text="The piece's ID in the image catalog, e.g. D-20. "
+                  "Leave blank if it has none.",
+    )
     weight = models.IntegerField(
         default=100000,
         help_text="Sort priority — lower floats to the front. Leave at the "
@@ -169,6 +179,7 @@ class FigureDetail(Page):
 
     content_panels = Page.content_panels + [
         FieldPanel('subtitle'),
+        FieldPanel('catalog_id'),
         FieldPanel('weight'),
         FieldPanel('body'),
         FieldPanel('image'),

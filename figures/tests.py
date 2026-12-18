@@ -248,3 +248,12 @@ class ShowPageTests(TestCase):
             "Back to Gallery</a>",
             html=True,
         )
+
+
+class CatalogIdFieldTests(TestCase):
+    def test_sits_right_below_subtitle_in_the_editor(self):
+        names = [getattr(p, "field_name", None) for p in FigureDetail.content_panels]
+        self.assertEqual(names[names.index("subtitle") + 1], "catalog_id")
+
+    def test_is_optional(self):
+        self.assertTrue(FigureDetail._meta.get_field("catalog_id").blank)
