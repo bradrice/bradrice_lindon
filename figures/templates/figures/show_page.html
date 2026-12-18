@@ -1,0 +1,46 @@
+{% extends "coderedcms/pages/web_page.html" %}
+{% load wagtailcore_tags wagtailimages_tags coderedcms_tags currency_filters %}
+{% block extra_head %}
+  <title>
+    {% block title %}
+        {% if page.seo_title %}{{ page.seo_title }}{% else %}{{ page.title }}{% endif %}
+    {% endblock %}
+    {% block title_suffix %}
+        {% wagtail_site as current_site %}
+        {% if current_site and current_site.site_name %}- {{ current_site.site_name }}{% endif %}
+    {% endblock %}
+</title>
+{% endblock %}
+
+{% block content %}
+<div class="container crx-grid">
+<h1>{{ page.title }}</h1>
+{% if page.subtitle %}<p>{{ page.subtitle }}</p>{% endif %}
+<div class="row">
+  <div class="col-lg-12">
+    <div class="container">
+      {{ page.body|richtext }}
+    </div>
+  </div>
+</div>
+<div class="row figures gy-3">
+{% for figure in figures %}
+  <div class="figure-card col-lg-4 col-md-6 col-sm-12">
+    <div class="figureblock col-sm-12">
+      <a href="{{ figure.url }}">{% image figure.image width-300 %}</a>
+      {% if figure.sold %}
+      <p class="mb-1"><span class="badge bg-danger">Sold</span></p>
+      {% endif %}
+      <p class="figure-title mb-1"><a href="{{ figure.url }}">{{ figure.title }}</a></p>
+      <p class="mb-1">{% if figure.artist %}{{ figure.artist }}{% else %}Brad Rice{% endif %}</p>
+      {% if figure.for_sale and not figure.sold %}
+      <p>{{ figure.price|currency }}</p>
+      {% endif %}
+    </div>
+  </div>
+{% empty %}
+  <p>No pieces have been added to this show yet.</p>
+{% endfor %}
+</div>
+</div>
+{% endblock %}

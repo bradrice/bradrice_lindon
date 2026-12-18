@@ -1,9 +1,10 @@
 import os
 
+from django import forms
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db import models
 from dotenv import load_dotenv
-from modelcluster.fields import ParentalKey
+from modelcluster.fields import ParentalKey, ParentalManyToManyField
 from wagtail import blocks
 from wagtail.admin.panels import FieldPanel, InlinePanel
 from wagtail.fields import RichTextField
@@ -56,9 +57,13 @@ class FigureIndex(Page):
         # gallery -- the media and series filters below both narrow this, and
         # the paginator counts it, so a hidden piece cannot reappear through a
         # filter combination or shift the page numbering.
+        #
+        # artist="" keeps the gallery to Brad's own work: a guest artist's
+        # piece is shown only on the ShowPage it belongs to, without relying
+        # on the editor remembering to tick hide_from_index as well.
         all_figures = (FigureDetail.objects.live()
                        .descendant_of(self)
-                       .filter(hide_from_index=False))
+                       .filter(hide_from_index=False, artist=""))
         all_figures = all_figures.order_by('weight', '-first_published_at')
         # media_array = all_figures.values_list('media_type', flat=True).distinct().order_by('media_type')
         media_array = MediaSnippet.objects.all().distinct().order_by('name')
@@ -134,6 +139,22 @@ class FigureDetail(Page):
         help_text="Keep this piece off the Artwork gallery. It stays "
                   "published and reachable by direct link.",
     )
+    # Blank means the piece is Brad's. Anything else marks it as another
+    # artist's work, shown in a show but never in the Artwork gallery.
+    artist = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="Leave blank for your own work. Pieces by another artist "
+                  "never appear in the Artwork gallery, only on the show "
+                  "pages they are in.",
+    )
+    # Many-to-many so a piece can carry over from one show to the next.
+    shows = ParentalManyToManyField(
+        'Show',
+        blank=True,
+        related_name='figures',
+        help_text="The shows this piece is in. Each show's page lists it.",
+    )
     # A figure with no image renders an empty page -- the srcset tag and the
     # social-share rendition both no-op -- so the admin requires one. null
     # stays True because SET_NULL needs it, and because pages created before
@@ -158,6 +179,8 @@ class FigureDetail(Page):
         FieldPanel('for_sale'),
         FieldPanel('sold'),
         FieldPanel('hide_from_index'),
+        FieldPanel('artist'),
+        FieldPanel('shows', widget=forms.CheckboxSelectMultiple),
         InlinePanel('gallery_images', label='Gallery Images'),
         FieldPanel('media_type'),
         InlinePanel('series_type', label='Series Types'),
@@ -169,7 +192,25 @@ class FigureDetail(Page):
         image_url = Image.get_rendition(self.image, 'fill-1200x630').url if self.image else None
         context['image_url'] = domain_url = request.build_absolute_uri(image_url) if image_url else None
         context['weburl'] = request.build_absolute_uri(request.path)
+        context['show_pages'] = ShowPage.objects.live().filter(
+            show__in=self.shows.all()
+        ).order_by('title')
         return context
+
+    @property
+    def gallery_url(self):
+        """Where "Back to Gallery" goes.
+
+        A guest artist's piece is not in the Artwork gallery, so sending
+        visitors there would strand them; they go back to the show instead.
+        """
+        if self.artist:
+            show_page = ShowPage.objects.live().filter(
+                show__in=self.shows.all()
+            ).order_by('title').first()
+            if show_page:
+                return show_page.url
+        return self.get_parent().url
 
     class Meta:
         # Lower 'weight' first (pinned images); everything else ties at the
@@ -244,3 +285,59 @@ class MediaSnippet(models.Model):
     class Meta:
         verbose_name = "Media Snippet"
         verbose_name_plural = "Media Snippets"
+
+
+@register_snippet
+class Show(models.Model):
+    """An exhibition that pieces are grouped into, e.g. "Plant Life"."""
+    name = models.CharField(max_length=255, unique=True)
+
+    panels = [
+        FieldPanel("name"),
+    ]
+
+    def __str__(self):
+        return self.name
+
+    class Meta:
+        ordering = ["name"]
+
+
+class ShowPage(Page):
+    """Lists every live piece in one show, by any artist, for purchase.
+
+    Unlike the Artwork gallery this includes guest artists' pieces and
+    pieces hidden from the gallery: being tagged with the show is an
+    explicit request to appear here.
+    """
+    subpage_types = []
+    subtitle = models.CharField(max_length=255, blank=True)
+    body = RichTextField(blank=True)
+    show = models.ForeignKey(
+        Show,
+        null=True,
+        blank=False,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        help_text="The pieces tagged with this show are listed on the page.",
+    )
+
+    content_panels = Page.content_panels + [
+        FieldPanel("subtitle"),
+        FieldPanel("show"),
+        FieldPanel("body"),
+    ]
+
+    class Meta:
+        verbose_name = "Show page"
+
+    def get_context(self, request, *args, **kwargs):
+        context = super().get_context(request, *args, **kwargs)
+        if self.show_id:
+            figures = (FigureDetail.objects.live()
+                       .filter(shows=self.show_id)
+                       .order_by('weight', '-first_published_at'))
+        else:
+            figures = FigureDetail.objects.none()
+        context['figures'] = figures
+        return context

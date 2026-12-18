@@ -13,6 +13,8 @@ from wagtail.models import Site
 from figures.models import FigureDetail
 from figures.models import FigureIndex
 from figures.models import MyPageGalleryImage
+from figures.models import Show
+from figures.models import ShowPage
 
 
 _MEDIA_ROOT = tempfile.mkdtemp()
@@ -172,3 +174,77 @@ class GalleryAtRootTests(TestCase):
         self.index.unpublish()
         response = self.client.get("/")
         self.assertEqual(response.context["page"].specific, self.home)
+
+
+@override_settings(MEDIA_ROOT=_MEDIA_ROOT)
+class ShowPageTests(TestCase):
+    """A show lists every artist's pieces; Artwork lists only Brad's."""
+
+    @classmethod
+    def setUpTestData(cls):
+        root = Page.get_first_root_node()
+        cls.home = root.add_child(instance=Page(title="Home", slug="site-home"))
+        cls.index = cls.home.add_child(
+            instance=FigureIndex(title="Artwork", slug="artwork")
+        )
+        Site.objects.update_or_create(
+            is_default_site=True,
+            defaults={"hostname": "localhost", "root_page": cls.home},
+        )
+        cls.image = get_image_model().objects.create(
+            title="Test image", file=get_test_image_file()
+        )
+        cls.plant_life = Show.objects.create(name="Plant Life")
+        cls.show_page = cls.home.add_child(
+            instance=ShowPage(title="Plant Life", slug="plant-life",
+                              show=cls.plant_life)
+        )
+        cls.mine = cls._figure("Fern", artist="", shows=[cls.plant_life])
+        cls.dianas = cls._figure("Ivy", artist="Diana", shows=[cls.plant_life],
+                                 for_sale=True, price=Decimal("250.00"))
+        cls.unrelated = cls._figure("Heron", artist="", shows=[])
+
+    @classmethod
+    def _figure(cls, title, artist, shows, **fields):
+        figure = cls.index.add_child(instance=FigureDetail(
+            title=title, slug=title.lower(), image=cls.image, artist=artist,
+            **fields,
+        ))
+        figure.shows.set(shows)
+        figure.save_revision().publish()
+        return FigureDetail.objects.get(pk=figure.pk)
+
+    def _titles(self, response):
+        return {f.title for f in response.context["figures"]}
+
+    def test_show_page_lists_every_artist_in_the_show(self):
+        response = self.client.get(self.show_page.url)
+        self.assertEqual(self._titles(response), {"Fern", "Ivy"})
+        self.assertContains(response, "Diana")
+        self.assertContains(response, "$250.00")
+
+    def test_artwork_gallery_leaves_out_guest_artists(self):
+        response = self.client.get(self.index.url)
+        self.assertEqual(self._titles(response), {"Fern", "Heron"})
+
+    def test_guest_piece_credits_artist_and_returns_to_show(self):
+        response = self.client.get(self.dianas.url)
+        self.assertContains(response, "By Diana")
+        self.assertContains(response, 'name="product_id"')
+        self.assertContains(
+            response,
+            f'<a href="{self.show_page.url}" class="btn btn-secondary">'
+            "Back to Gallery</a>",
+            html=True,
+        )
+
+    def test_own_piece_in_show_links_show_and_returns_to_artwork(self):
+        response = self.client.get(self.mine.url)
+        self.assertContains(response, f'href="{self.show_page.url}"')
+        self.assertNotContains(response, "By ")
+        self.assertContains(
+            response,
+            f'<a href="{self.index.url}" class="btn btn-secondary">'
+            "Back to Gallery</a>",
+            html=True,
+        )
